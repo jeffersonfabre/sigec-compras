@@ -741,22 +741,33 @@ function telaLogin(msg){
       <label class="f"><span class="req">Senha</span><input class="i" id="l_senha" type="password" autocomplete="current-password" minlength="6"></label>
       <div class="err" id="l_err">${esc(msg||"")}</div>
       <div class="actions"><button class="btn primary" type="submit" id="l_go">Entrar</button><button class="btn ghost" type="button" id="l_toggle">Criar conta</button></div>
+      <button class="back" type="button" id="l_reset" style="margin:0">Esqueci minha senha</button>
     </form></div>`;
   let modo="entrar";
   $("#l_toggle").onclick=()=>{ modo = modo==="entrar"?"criar":"entrar"; $("#lNome").hidden = modo==="entrar"; $("#l_go").textContent = modo==="entrar"?"Entrar":"Criar conta"; $("#l_toggle").textContent = modo==="entrar"?"Criar conta":"Já tenho conta"; };
+  $("#l_reset").onclick=async()=>{ const err=$("#l_err"); const email=$("#l_email").value.trim(); if(!email) return err.textContent="Digite seu e-mail acima e clique de novo em \"Esqueci minha senha\".";
+    const {error}=await S.sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin}); err.textContent = error? error.message : "Enviamos um link para "+email+". Abra o link para criar uma nova senha."; };
   $("#fLogin").onsubmit=async ev=>{ ev.preventDefault(); const err=$("#l_err"); err.textContent="";
     const email=$("#l_email").value.trim(), senha=$("#l_senha").value, nome=$("#l_nome").value.trim();
     if(!email||senha.length<6) return err.textContent="Informe e-mail e senha (mínimo 6 caracteres).";
     if(modo==="criar"){
       if(!nome) return err.textContent="Informe seu nome completo.";
       const {data,error}=await S.sb.auth.signUp({email,password:senha,options:{data:{nome, app:"sigec"}, emailRedirectTo: location.origin}});
-      if(error) return err.textContent=error.message;
+      if(error){ if(/already registered|already been registered/i.test(error.message)){ $("#l_toggle").click(); return err.textContent="Este e-mail já tem conta. Entre com a senha que você já usa (ou clique em \"Esqueci minha senha\")."; } return err.textContent=error.message; }
       if(!data.session) return err.textContent="Conta criada. Confirme o e-mail que enviamos e depois entre.";
     } else {
       const {error}=await S.sb.auth.signInWithPassword({email,password:senha});
       if(error) return err.textContent="E-mail ou senha incorretos.";
     }
   };
+}
+function telaNovaSenha(){
+  $("#vList").hidden=$("#vNew").hidden=$("#vDetail").hidden=true; $("#vLogin").hidden=false;
+  $("#vLogin").innerHTML=`<div class="card stack" style="max-width:420px;margin:40px auto"><h2 style="font-size:22px">Criar nova senha</h2>
+    <form class="stack" id="fSenha" novalidate><label class="f"><span class="req">Nova senha</span><input class="i" id="ns_senha" type="password" minlength="6" autocomplete="new-password"></label>
+    <div class="err" id="ns_err"></div><div class="actions"><button class="btn primary" type="submit">Salvar senha e entrar</button></div></form></div>`;
+  $("#fSenha").onsubmit=async ev=>{ ev.preventDefault(); const pw=$("#ns_senha").value; if(pw.length<6) return $("#ns_err").textContent="Mínimo 6 caracteres.";
+    const {data,error}=await S.sb.auth.updateUser({password:pw}); if(error) return $("#ns_err").textContent=error.message; toast("Senha alterada."); entrar((await S.sb.auth.getSession()).data.session); };
 }
 async function entrar(session){
   const u = session.user;
@@ -783,6 +794,7 @@ $("#btnSair").addEventListener("click", ()=>S.sb.auth.signOut());
   S.sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
   let ativo=false;
   S.sb.auth.onAuthStateChange((ev, session)=>{
+    if(ev==="PASSWORD_RECOVERY"){ telaNovaSenha(); return; }
     if(session && !ativo){ ativo=true; entrar(session); }
     else if(!session){ ativo=false; S.pedidos=[]; S.loaded=false; if(S.chan){ S.sb.removeChannel(S.chan); S.chan=null; } telaLogin(); }
   });
