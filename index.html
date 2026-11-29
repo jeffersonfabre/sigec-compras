@@ -1,0 +1,793 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>SIGEC Compras Jesban</title>
+<meta name="description" content="Autorização de compras da Jesban: fluxo em 8 etapas com assinaturas datadas, tempo por etapa e nota fiscal obrigatória.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2316375f'/%3E%3Cpath d='M9 17l5 5 9-11' stroke='white' stroke-width='3.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<style>html,body{margin:0}[hidden]{display:none!important}img{max-width:100%}:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}</style>
+</head>
+<body>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+/* Layout: barra superior fixa com busca; esteira das 8 etapas; lista de pedidos; ficha do pedido com trilha de carimbos à esquerda e painel de ação à direita. */
+:root{
+  --bg:#f3f5f8; --surface:#ffffff; --surface-2:#eef1f6; --line:#d8dee8; --ink:#14213d; --muted:#5b6780;
+  --brand:#16375f; --brand-ink:#ffffff; --accent:#0f7c8c; --accent-soft:#dcf1f3;
+  --stamp:#7a2e8e; --stamp-soft:#f3e6f7;
+  --ok:#1d7a46; --ok-soft:#ddf3e6; --warn:#a35c00; --warn-soft:#fdf0d9; --bad:#b3261e; --bad-soft:#fbe3e1;
+  --shadow:0 1px 2px rgba(20,33,61,.06),0 4px 14px rgba(20,33,61,.06);
+  --f-display:"Archivo","Segoe UI",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0e1522; --surface:#151f30; --surface-2:#1b2740; --line:#2a3854; --ink:#e6ebf4; --muted:#9aa6bd;
+  --brand:#0b1a2e; --brand-ink:#e6ebf4; --accent:#3cc0cf; --accent-soft:#12343b;
+  --stamp:#d39be3; --stamp-soft:#2f1d38;
+  --ok:#5fd394; --ok-soft:#143323; --warn:#f2b45c; --warn-soft:#3a2a10; --bad:#ff8a80; --bad-soft:#3d1a18;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.25); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e1522; --surface:#151f30; --surface-2:#1b2740; --line:#2a3854; --ink:#e6ebf4; --muted:#9aa6bd;
+  --brand:#0b1a2e; --brand-ink:#e6ebf4; --accent:#3cc0cf; --accent-soft:#12343b;
+  --stamp:#d39be3; --stamp-soft:#2f1d38;
+  --ok:#5fd394; --ok-soft:#143323; --warn:#f2b45c; --warn-soft:#3a2a10; --bad:#ff8a80; --bad-soft:#3d1a18;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 4px 14px rgba(0,0,0,.25); color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--brand)}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0;letter-spacing:-.01em}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{max-width:1240px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+
+/* top bar */
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--brand);color:var(--brand-ink)}
+.top .wrap{display:flex;gap:16px;align-items:center;padding-block:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:baseline;gap:10px;cursor:pointer;text-decoration:none;color:inherit}
+.brand b{font-family:var(--f-display);font-weight:800;font-size:20px;letter-spacing:.02em}
+.brand span{font-size:13px;opacity:.75}
+.search{flex:1 1 260px;min-width:0;display:flex}
+.search input{width:100%;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.1);color:var(--brand-ink);border-radius:8px;padding:9px 12px}
+.search input::placeholder{color:rgba(230,235,244,.7)}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:9px 14px;font-weight:600;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.danger{color:var(--bad);border-color:var(--bad)}
+.btn.ghost{background:transparent}
+.btn.small{padding:5px 10px;font-size:13px}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.top .btn.primary{background:#fff;color:var(--brand);border-color:#fff}
+
+main{padding-block:20px 60px}
+.banner{border-radius:10px;padding:12px 14px;margin-bottom:16px;font-size:14px}
+.banner.warn{background:var(--warn-soft);color:var(--warn)}
+.banner.info{background:var(--accent-soft);color:var(--ink)}
+
+/* pipeline */
+.sec-title{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:4px 0 10px;flex-wrap:wrap}
+.sec-title h2{font-size:18px}
+.sec-title small{color:var(--muted)}
+.pipe-scroll{overflow-x:auto;padding-bottom:6px;margin-bottom:18px}
+.pipe{display:grid;grid-template-columns:repeat(8,minmax(118px,1fr));gap:0;min-width:960px}
+.stage{position:relative;background:var(--surface);border:1px solid var(--line);padding:12px 14px 12px 22px;cursor:pointer;text-align:left;clip-path:polygon(0 0,calc(100% - 12px) 0,100% 50%,calc(100% - 12px) 100%,0 100%,12px 50%);margin-right:-6px}
+.stage:first-child{clip-path:polygon(0 0,calc(100% - 12px) 0,100% 50%,calc(100% - 12px) 100%,0 100%);padding-left:14px}
+.stage .n{font-family:var(--f-mono);font-size:11px;color:var(--muted)}
+.stage .t{font-weight:600;font-size:13px;line-height:1.25;min-height:2.5em}
+.stage .c{font-family:var(--f-display);font-size:26px;font-weight:700;line-height:1.1}
+.stage .late{font-size:12px;color:var(--bad);font-weight:600;min-height:1.2em}
+.stage.on{background:var(--accent-soft);border-color:var(--accent)}
+.stage:hover{background:var(--surface-2)}
+
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:18px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.kpi .l{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.kpi .v{font-family:var(--f-display);font-size:24px;font-weight:700}
+
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 12px;font-size:13px;cursor:pointer}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+
+/* list */
+.list{display:flex;flex-direction:column;gap:8px}
+.row{display:grid;grid-template-columns:150px minmax(0,1fr) 230px 150px;gap:14px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;cursor:pointer;text-align:left;width:100%}
+.row:hover{border-color:var(--accent);box-shadow:var(--shadow)}
+.row .num{font-family:var(--f-mono);font-weight:600;font-size:14px}
+.row .tt{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .sub{font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .time{text-align:right;font-size:13px}
+.minibar{display:flex;gap:3px;margin-top:6px}
+.minibar i{display:block;height:6px;flex:1;border-radius:2px;background:var(--line)}
+.minibar i.d{background:var(--accent)}
+.minibar i.c{background:var(--warn)}
+.minibar i.x{background:var(--bad)}
+@media (max-width:820px){.row{grid-template-columns:1fr;gap:6px}.row .time{text-align:left}}
+
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:600;white-space:nowrap}
+.pill.open{background:var(--accent-soft);color:var(--accent)}
+.pill.done{background:var(--ok-soft);color:var(--ok)}
+.pill.bad{background:var(--bad-soft);color:var(--bad)}
+.pill.warn{background:var(--warn-soft);color:var(--warn)}
+.prio-urgente{color:var(--warn);font-weight:600}
+.prio-emergencial{color:var(--bad);font-weight:700}
+
+.empty{background:var(--surface);border:1px dashed var(--line);border-radius:12px;padding:28px;text-align:center;color:var(--muted)}
+.empty h3{color:var(--ink);margin-bottom:6px}
+
+/* forms */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media (max-width:700px){.grid2,.grid3{grid-template-columns:1fr}}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:600;color:var(--muted)}
+label.f>span.req::after{content:" *";color:var(--bad)}
+input.i,select.i,textarea.i{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:9px 11px;font-weight:400;color:var(--ink);width:100%;min-width:0}
+textarea.i{min-height:96px;resize:vertical}
+.stack{display:flex;flex-direction:column;gap:14px}
+.hint{font-size:12px;color:var(--muted);font-weight:400}
+.err{color:var(--bad);font-size:13px;font-weight:600}
+.files{display:flex;flex-direction:column;gap:6px}
+.file{display:flex;align-items:center;gap:8px;font-size:13px;background:var(--surface-2);border-radius:8px;padding:6px 10px;min-width:0}
+.file .fn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.drop{border:1.5px dashed var(--line);border-radius:10px;padding:14px;text-align:center;font-size:13px;color:var(--muted);cursor:pointer}
+.drop.over{border-color:var(--accent);background:var(--accent-soft)}
+
+/* detail */
+.back{display:inline-flex;gap:6px;align-items:center;color:var(--muted);cursor:pointer;margin-bottom:10px;background:none;border:0;padding:0}
+.dhead{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-start;margin-bottom:16px}
+.dhead .num{font-family:var(--f-mono);font-size:14px;color:var(--muted)}
+.dhead h1{font-size:26px;margin:2px 0 6px}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 18px;margin-bottom:18px}
+.meta div{font-size:13px;color:var(--muted)}
+.meta b{display:block;color:var(--ink);font-size:14px;font-weight:600}
+
+.stepper-scroll{overflow-x:auto;margin-bottom:20px}
+.stepper{display:grid;grid-template-columns:repeat(8,minmax(110px,1fr));min-width:900px;position:relative}
+.step{position:relative;text-align:center;padding:0 6px}
+.step::before{content:"";position:absolute;top:17px;left:-50%;width:100%;height:3px;background:var(--line);z-index:0}
+.step:first-child::before{display:none}
+.step.done::before,.step.cur::before{background:var(--accent)}
+.dot{position:relative;z-index:1;width:36px;height:36px;border-radius:50%;margin:0 auto 6px;display:grid;place-items:center;font-family:var(--f-mono);font-weight:600;font-size:13px;background:var(--surface);border:2px solid var(--line);color:var(--muted)}
+.step.done .dot{background:var(--accent);border-color:var(--accent);color:#fff}
+.step.cur .dot{border-color:var(--accent);color:var(--accent);box-shadow:0 0 0 5px var(--accent-soft)}
+.step.stop .dot{background:var(--bad);border-color:var(--bad);color:#fff}
+.step .sn{font-size:12.5px;font-weight:600;line-height:1.25}
+.step .sd{font-family:var(--f-mono);font-size:12px;color:var(--muted)}
+.step.cur .sd{color:var(--accent);font-weight:600}
+.step .sd.late{color:var(--bad)}
+
+.cols{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px;align-items:start}
+@media (max-width:960px){.cols{grid-template-columns:1fr}}
+
+.trail{display:flex;flex-direction:column;gap:0}
+.tr{display:grid;grid-template-columns:28px minmax(0,1fr);gap:12px}
+.tr .rail{display:flex;flex-direction:column;align-items:center}
+.tr .rail i{width:12px;height:12px;border-radius:50%;background:var(--accent);margin-top:18px;flex:none}
+.tr .rail u{flex:1;width:2px;background:var(--line);text-decoration:none}
+.tr.open .rail i{background:var(--surface);border:2px solid var(--accent)}
+.tr.bad .rail i{background:var(--bad)}
+.tcard{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;min-width:0}
+.tcard .th{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline}
+.tcard .th b{font-family:var(--f-display);font-size:15px}
+.tcard .dur{font-family:var(--f-mono);font-size:12.5px;color:var(--muted)}
+.tcard .body{font-size:13.5px;margin-top:6px;color:var(--ink);overflow-wrap:anywhere}
+.tcard .body dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:6px 0 0}
+.tcard .body dt{color:var(--muted)}
+.tcard .body dd{margin:0}
+.stampbox{margin-top:10px;display:inline-flex;flex-direction:column;gap:1px;border:2px solid var(--stamp);color:var(--stamp);background:var(--stamp-soft);border-radius:6px;padding:6px 12px;transform:rotate(-1.2deg);max-width:100%}
+.stampbox .sk{font-family:var(--f-display);font-weight:800;font-size:11px;letter-spacing:.14em}
+.stampbox .sname{font-weight:600;font-size:14px;overflow-wrap:anywhere}
+.stampbox .sdate{font-family:var(--f-mono);font-size:12px}
+.stampbox.bad{border-color:var(--bad);color:var(--bad);background:var(--bad-soft)}
+
+.panel h3{font-size:17px;margin-bottom:2px}
+.panel .who{font-size:13px;color:var(--muted);margin-bottom:14px}
+.sign{border-top:1px dashed var(--line);margin-top:4px;padding-top:14px;display:flex;flex-direction:column;gap:10px}
+.sign .chk{display:flex;gap:8px;align-items:flex-start;font-size:13px}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+.qt{width:100%;border-collapse:collapse;font-size:13px}
+.qt th{text-align:left;font-weight:600;color:var(--muted);padding:4px 6px;border-bottom:1px solid var(--line)}
+.qt td{padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+.qt td input{padding:6px 8px}
+.qt .best{color:var(--ok);font-weight:700}
+.tscroll{overflow-x:auto}
+.desc{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
+.audit{width:100%;border-collapse:collapse;font-size:13px}
+.audit th,.audit td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+.audit th{color:var(--muted);font-weight:600}
+.audit td.mono{white-space:nowrap}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;z-index:20;box-shadow:var(--shadow);max-width:calc(100% - 32px)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:8px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" id="home" href="#"><b>SIGEC</b><span>Autorização de Compras · Jesban</span></a>
+    <div class="search"><input id="q" type="search" placeholder="Buscar por nº do pedido, nome, unidade, fornecedor…" autocomplete="off" aria-label="Buscar pedidos"></div>
+    <a class="btn primary" href="#novo" id="btnNovo" hidden>+ Novo pedido</a>
+    <div id="userbox" hidden style="display:flex;gap:8px;align-items:center;font-size:13px"><span id="userName"></span><button class="btn small ghost" id="btnSair" style="color:inherit;border-color:rgba(255,255,255,.35)">Sair</button></div>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="banner"></div>
+  <section id="vLogin" hidden></section>
+  <section id="vList"></section>
+  <section id="vNew" hidden></section>
+  <section id="vDetail" hidden></section>
+</main>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+"use strict";
+/* ---------- Fluxo ---------- */
+const ETAPAS = [
+  {nome:"Solicitação",               resp:"Unidade solicitante",            sla:4},
+  {nome:"Distribuição",              resp:"Coordenador de compras",         sla:24},
+  {nome:"Cotação",                   resp:"Comprador",                      sla:72},
+  {nome:"Aprovação administrativa",  resp:"Coordenador / Diretoria",        sla:24},
+  {nome:"Verificação financeira",    resp:"Financeiro",                     sla:24},
+  {nome:"Fechamento da compra",      resp:"Comprador",                      sla:24},
+  {nome:"Recebimento",               resp:"Unidade solicitante",            sla:168},
+  {nome:"Nota fiscal e encerramento",resp:"Financeiro / Administrativo",    sla:48},
+];
+const LAST = ETAPAS.length - 1;
+const STATUS_TXT = {aberto:"Em andamento", encerrado:"Encerrado", reprovado:"Reprovado", cancelado:"Cancelado"};
+
+/* ---------- Estado ---------- */
+const S = { sb:null, downloads:null, me:null, pedidos:[], loaded:false, filtro:"abertos", etapaF:null, q:"", canWrite:true };
+const TAB = Math.random().toString(36).slice(2);
+
+/* ---------- Utilidades ---------- */
+const $ = (s, r=document) => r.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const nowISO = () => new Date().toISOString();
+function fmtDT(iso){ if(!iso) return "—"; const d=new Date(iso); return d.toLocaleDateString("pt-BR")+" "+d.toLocaleTimeString("pt-BR"); }
+function fmtD(iso){ if(!iso) return "—"; const d=new Date(iso.length===10?iso+"T12:00:00":iso); return d.toLocaleDateString("pt-BR"); }
+function fmtDur(ms){
+  if(ms==null||isNaN(ms)) return "—"; ms=Math.max(0,ms);
+  const m=Math.floor(ms/60000), h=Math.floor(m/60), d=Math.floor(h/24);
+  if(d>0) return d+"d "+(h%24)+"h"; if(h>0) return h+"h "+(m%60)+"min"; if(m>0) return m+"min"; return "< 1min";
+}
+const brl = v => (v==null||v===""||isNaN(+v)) ? "—" : (+v).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+function toast(msg){ const t=$("#toast"); t.textContent=msg; t.hidden=false; clearTimeout(toast._t); toast._t=setTimeout(()=>t.hidden=true,3200); }
+const sleep = ms => new Promise(r=>setTimeout(r,ms));
+
+/* tempo por etapa: soma de todas as passagens (devoluções contam) */
+function tempoEtapa(p, i){
+  let t=0, any=false; const now=Date.now();
+  for(const s of p.passos||[]) if(s.etapa===i){ any=true; t += (s.fim?Date.parse(s.fim):(p.status==="aberto"?now:Date.parse(p.fechadoEm||nowISO()))) - Date.parse(s.inicio); }
+  return any?t:null;
+}
+function passoAtual(p){ const ps=p.passos||[]; for(let k=ps.length-1;k>=0;k--) if(!ps[k].fim) return ps[k]; return null; }
+function tempoNaEtapaAtual(p){ const s=passoAtual(p); return s? Date.now()-Date.parse(s.inicio) : null; }
+function atrasado(p){ if(p.status!=="aberto") return false; const t=tempoNaEtapaAtual(p); return t!=null && t > ETAPAS[p.etapa].sla*3600000; }
+function tempoTotal(p){ return (p.fechadoEm?Date.parse(p.fechadoEm):Date.now()) - Date.parse(p.criadoEm); }
+function ultimaAssinatura(p, i){ const ps=(p.passos||[]).filter(s=>s.etapa===i && s.fim); return ps[ps.length-1]||null; }
+
+/* ---------- Arquivos (Supabase Storage, bucket "anexos") ---------- */
+async function salvarArquivo(file){
+  if(file.size > 20*1024*1024) throw new Error("Arquivo maior que 20 MB. Reduza o arquivo antes de anexar.");
+  const safe = file.name.normalize("NFD").replace(/[^\w.\-]+/g,"_").slice(-80);
+  const path = new Date().getFullYear()+"/"+Date.now().toString(36)+Math.random().toString(36).slice(2,8)+"-"+safe;
+  const {error} = await S.sb.storage.from("sigec-anexos").upload(path, file, {contentType:file.type||"application/octet-stream", upsert:false});
+  if(error) throw new Error("Falha ao enviar "+file.name+": "+error.message);
+  return {path, nome:file.name, tipo:file.type||"application/octet-stream", tam:file.size};
+}
+async function abrirArquivo(a, btn){
+  try{
+    if(!a.path) throw 0;
+    const {data, error} = await S.sb.storage.from("sigec-anexos").createSignedUrl(a.path, 300);
+    if(error) throw error;
+    if(/^image\//.test(a.tipo||"")){
+      const img=document.createElement("img"); img.src=data.signedUrl; img.alt=a.nome; img.style.cssText="display:block;margin-top:8px;border-radius:8px;max-height:360px;max-width:100%";
+      btn.closest(".file").after(img); btn.disabled=true; return;
+    }
+    window.open(data.signedUrl, "_blank", "noopener");
+  }catch(e){ toast("Não foi possível abrir o arquivo."); }
+}
+function fileList(arr, attr){
+  if(!arr||!arr.length) return '<div class="hint">Nenhum anexo.</div>';
+  return '<div class="files">'+arr.map((a,i)=>`<div class="file"><span>📎</span><span class="fn">${esc(a.nome)}</span><span class="hint">${(a.tam/1024).toFixed(0)} KB</span><button class="btn small" data-open="${attr}:${i}">Abrir</button></div>`).join("")+'</div>';
+}
+
+/* ---------- Gravação segura (controle de versão otimista) ---------- */
+async function comTrava(path, fn){
+  const numero = path.split("/")[1];
+  const {data:row, error} = await S.sb.from("sigec_pedidos").select("data,version").eq("numero", numero).maybeSingle();
+  if(error) throw new Error(error.message);
+  const novo = await fn(row ? structuredClone(row.data) : null);
+  if(!novo) return null;
+  const {data:upd, error:e2} = await S.sb.from("sigec_pedidos").update({data:novo, status:novo.status, etapa:novo.etapa}).eq("numero", numero).eq("version", row.version).select("numero");
+  if(e2) throw new Error(e2.message);
+  if(!upd || !upd.length) throw new Error("Este pedido foi movimentado por outra pessoa agora. A tela foi atualizada; confira e assine de novo.");
+  await carregar();
+  return novo;
+}
+async function proximoNumero(){
+  const {data, error} = await S.sb.rpc("sigec_proximo_numero");
+  if(error) throw new Error("Não foi possível gerar o número do pedido: "+error.message);
+  return data;
+}
+/* ---------- Identidade ---------- */
+function meuNome(){ return (S.me && S.me.name) || ""; }
+function evento(p, acao, detalhe, nome){ (p.historico ||= []).push({em:nowISO(), porId:S.me?.id||null, porNome:nome||meuNome()||"—", acao, detalhe:detalhe||""}); }
+
+/* ---------- Roteamento ---------- */
+function route(){
+  const h = decodeURIComponent(location.hash.slice(1));
+  $("#vList").hidden = $("#vNew").hidden = $("#vDetail").hidden = true;
+  if(h==="novo"){ $("#vNew").hidden=false; renderNew(); }
+  else if(h.startsWith("p-")){ $("#vDetail").hidden=false; renderDetail(h.slice(2)); }
+  else { $("#vList").hidden=false; renderList(); }
+  window.scrollTo(0,0);
+}
+window.addEventListener("hashchange", route);
+$("#q").addEventListener("input", e => { S.q = e.target.value.trim().toLowerCase(); if(location.hash && location.hash!=="#") location.hash=""; else renderList(); });
+
+/* ---------- Lista ---------- */
+function filtrados(){
+  let L = S.pedidos.slice();
+  if(S.filtro==="abertos") L = L.filter(p=>p.status==="aberto");
+  else if(S.filtro==="encerrados") L = L.filter(p=>p.status!=="aberto");
+  else if(S.filtro==="atrasados") L = L.filter(atrasado);
+  if(S.etapaF!=null) L = L.filter(p=>p.status==="aberto" && p.etapa===S.etapaF);
+  if(S.q){
+    L = L.filter(p => [p.numero,p.titulo,p.unidade,p.solicitanteNome,p.compra?.fornecedor,p.comprador,p.nf?.numero,p.contrato].some(v => String(v||"").toLowerCase().includes(S.q)));
+  }
+  return L.sort((a,b)=> (b.criadoEm||"").localeCompare(a.criadoEm||""));
+}
+function renderList(){
+  const v = $("#vList");
+  const abertos = S.pedidos.filter(p=>p.status==="aberto");
+  const porEtapa = ETAPAS.map((_,i)=>abertos.filter(p=>p.etapa===i));
+  const enc = S.pedidos.filter(p=>p.status==="encerrado");
+  const media = enc.length ? enc.reduce((s,p)=>s+tempoTotal(p),0)/enc.length : null;
+  const late = abertos.filter(atrasado).length;
+  const L = filtrados();
+
+  v.innerHTML = `
+    <div class="sec-title"><h2>Esteira de autorização</h2><small>Pedidos em andamento em cada etapa. Clique numa etapa para filtrar.</small></div>
+    <div class="pipe-scroll"><div class="pipe">
+      ${ETAPAS.map((e,i)=>`<button class="stage ${S.etapaF===i?"on":""}" data-etapa="${i}">
+        <div class="n">ETAPA ${i+1}</div><div class="t">${esc(e.nome)}</div>
+        <div class="c">${porEtapa[i].length}</div>
+        <div class="late">${porEtapa[i].filter(atrasado).length? porEtapa[i].filter(atrasado).length+" fora do prazo":""}</div></button>`).join("")}
+    </div></div>
+    <div class="kpis">
+      <div class="kpi"><div class="l">Em andamento</div><div class="v">${abertos.length}</div></div>
+      <div class="kpi"><div class="l">Fora do prazo da etapa</div><div class="v" style="color:${late?"var(--bad)":"inherit"}">${late}</div></div>
+      <div class="kpi"><div class="l">Encerrados com NF</div><div class="v">${enc.length}</div></div>
+      <div class="kpi"><div class="l">Tempo médio até encerrar</div><div class="v">${media==null?"—":fmtDur(media)}</div></div>
+    </div>
+    <div class="chips">
+      ${[["abertos","Abertos"],["atrasados","Fora do prazo"],["encerrados","Encerrados / cancelados"],["todos","Todos"]].map(([k,t])=>`<button class="chip ${S.filtro===k&&S.etapaF==null?"on":""}" data-f="${k}">${t}</button>`).join("")}
+      ${S.etapaF!=null?`<button class="chip on" data-f="abertos">Etapa: ${esc(ETAPAS[S.etapaF].nome)} ✕</button>`:""}
+    </div>
+    ${S.q?`<p class="hint" style="margin:0 0 10px">Resultado da busca por “${esc(S.q)}”: ${L.length} pedido(s).</p>`:""}
+    <div class="list" id="lst"></div>
+    ${S.admin?'<div class="card" style="margin-top:24px"><div class="sec-title"><h2>Usuários do SIGEC</h2><small>Libere quem pode ver e assinar pedidos.</small></div><div id="usuarios" class="hint">Carregando…</div></div>':""}`;
+  if(S.admin) carregarUsuarios();
+
+  const lst = $("#lst", v);
+  if(!S.loaded){ lst.innerHTML = `<div class="empty">Carregando pedidos…</div>`; }
+  else if(!S.pedidos.length){
+    lst.innerHTML = `<div class="empty"><h3>Nenhum pedido ainda</h3><p>Abra o primeiro pedido de compra. O sistema gera o número, registra data e hora de cada assinatura e mede o tempo de cada etapa até a nota fiscal.</p><a class="btn primary" href="#novo">+ Abrir primeiro pedido</a></div>`;
+  } else if(!L.length){ lst.innerHTML = `<div class="empty">Nenhum pedido encontrado com esse filtro.</div>`; }
+  else lst.innerHTML = L.map(p=>{
+    const late = atrasado(p), cur = p.status==="aberto";
+    const pill = cur ? `<span class="pill ${late?"bad":"open"}">${p.etapa+1}. ${esc(ETAPAS[p.etapa].nome)}</span>` : `<span class="pill ${p.status==="encerrado"?"done":"bad"}">${STATUS_TXT[p.status]}</span>`;
+    const bar = ETAPAS.map((_,i)=>{ let c=""; if(p.status==="encerrado"||i<p.etapa) c="d"; else if(i===p.etapa&&cur) c= late?"x":"c"; else if(i===p.etapa) c="x"; return `<i class="${c}"></i>`; }).join("");
+    return `<button class="row" data-go="${esc(p.numero)}">
+      <div><div class="num">${esc(p.numero)}</div><div class="sub mono">${fmtD(p.criadoEm)}</div></div>
+      <div style="min-width:0"><div class="tt">${esc(p.titulo)}</div><div class="sub">${esc(p.unidade)} · ${esc(p.solicitanteNome)} · <span class="prio-${esc(p.prioridade)}">${esc(cap(p.prioridade))}</span></div></div>
+      <div>${pill}<div class="minibar">${bar}</div></div>
+      <div class="time">${cur?`<div class="${late?"err":""}">${fmtDur(tempoNaEtapaAtual(p))} nesta etapa</div>`:""}<div class="hint">Total ${fmtDur(tempoTotal(p))}</div></div>
+    </button>`; }).join("");
+}
+const cap = s => s ? s[0].toUpperCase()+s.slice(1) : "";
+$("#vList").addEventListener("click", e=>{
+  const st=e.target.closest("[data-etapa]"); if(st){ const i=+st.dataset.etapa; S.etapaF = S.etapaF===i?null:i; S.filtro="abertos"; renderList(); return; }
+  const f=e.target.closest("[data-f]"); if(f){ S.filtro=f.dataset.f; S.etapaF=null; renderList(); return; }
+  const g=e.target.closest("[data-go]"); if(g){ location.hash="p-"+g.dataset.go; }
+});
+
+/* ---------- Novo pedido ---------- */
+let novosAnexos = [];
+function renderNew(){
+  novosAnexos = [];
+  $("#vNew").innerHTML = `
+  <button class="back" data-back>← Voltar aos pedidos</button>
+  <div class="sec-title"><h2>Novo pedido de compra</h2><small>O número do pedido é gerado ao enviar.</small></div>
+  <form class="card stack" id="fNew" novalidate>
+    <label class="f"><span class="req">Nome do pedido</span><input class="i" id="n_titulo" maxlength="120" placeholder="Ex.: Lâmpadas LED 18W para o bloco B"></label>
+    <div class="grid3">
+      <label class="f"><span class="req">Unidade solicitante</span><input class="i" id="n_unidade" maxlength="80" placeholder="Ex.: UPA Tijuca" list="dl_unid"></label>
+      <label class="f"><span>Contrato / centro de custo</span><input class="i" id="n_contrato" maxlength="80"></label>
+      <label class="f"><span>Categoria</span><select class="i" id="n_cat"><option>Elétrica</option><option>Hidráulica</option><option>Civil</option><option>Mecânica</option><option>Refrigeração</option><option>Serviço</option><option>Equipamento</option><option>Outros</option></select></label>
+    </div>
+    <div class="grid3">
+      <label class="f"><span class="req">Prioridade</span><select class="i" id="n_prio"><option value="normal">Normal</option><option value="urgente">Urgente</option><option value="emergencial">Emergencial</option></select></label>
+      <label class="f"><span>Prazo necessário</span><input class="i" type="date" id="n_prazo"></label>
+      <label class="f"><span>Valor estimado (R$)</span><input class="i" type="number" min="0" step="0.01" id="n_valor"></label>
+    </div>
+    <label class="f"><span>Pedido por escrito</span><textarea class="i" id="n_desc" placeholder="Material ou serviço, quantidades, especificação e justificativa."></textarea><span class="hint">Escreva o pedido aqui, anexe o documento abaixo, ou os dois. Pelo menos um é obrigatório.</span></label>
+    <div class="f" style="display:flex;flex-direction:column;gap:6px"><span style="font-size:13px;font-weight:600;color:var(--muted)">Documento do pedido (PDF ou foto)</span>
+      <label class="drop" id="drop">Arraste o arquivo aqui ou <u>clique para escolher</u><input type="file" id="n_file" multiple hidden accept=".pdf,image/*"></label>
+      <div id="n_files" class="files"></div></div>
+    <div class="sign">
+      <div class="grid2">
+        <label class="f"><span class="req">Assinatura do solicitante (nome completo)</span><input class="i" id="n_ass" maxlength="80" value="${esc(meuNome())}"></label>
+        <label class="f"><span>Função</span><input class="i" id="n_func" maxlength="60" value="Responsável da unidade"></label>
+      </div>
+      <label class="chk"><input type="checkbox" id="n_ok"> <span>Declaro que este pedido é necessário e as informações estão corretas. A assinatura fica registrada com data e hora.</span></label>
+      <div class="err" id="n_err"></div>
+      <div class="actions"><button class="btn primary" id="n_go" type="submit">Assinar e abrir pedido</button></div>
+    </div>
+  </form>
+  <datalist id="dl_unid">${[...new Set(S.pedidos.map(p=>p.unidade))].map(u=>`<option value="${esc(u)}">`).join("")}</datalist>`;
+  const drop=$("#drop"), inp=$("#n_file");
+  drop.addEventListener("dragover",e=>{e.preventDefault();drop.classList.add("over")});
+  drop.addEventListener("dragleave",()=>drop.classList.remove("over"));
+  drop.addEventListener("drop",e=>{e.preventDefault();drop.classList.remove("over");addFiles(e.dataTransfer.files)});
+  inp.addEventListener("change",()=>{addFiles(inp.files); inp.value="";});
+  $("#fNew").addEventListener("submit", criarPedido);
+}
+function addFiles(fl){ for(const f of fl) novosAnexos.push(f); $("#n_files").innerHTML = novosAnexos.map((f,i)=>`<div class="file"><span>📎</span><span class="fn">${esc(f.name)}</span><span class="hint">${(f.size/1024).toFixed(0)} KB</span><button type="button" class="btn small ghost" data-rm="${i}">Remover</button></div>`).join(""); }
+$("#vNew").addEventListener("click",e=>{ const r=e.target.closest("[data-rm]"); if(r){ novosAnexos.splice(+r.dataset.rm,1); addFiles([]); } if(e.target.closest("[data-back]")) location.hash=""; });
+
+async function criarPedido(e){
+  e.preventDefault();
+  const v = id => $("#"+id).value.trim(), err=$("#n_err"); err.textContent="";
+  if(!S.sb) return err.textContent="Sem conexão com a base de dados.";
+  if(!v("n_titulo")) return err.textContent="Informe o nome do pedido.";
+  if(!v("n_unidade")) return err.textContent="Informe a unidade solicitante.";
+  if(!v("n_desc") && !novosAnexos.length) return err.textContent="Escreva o pedido ou anexe o documento do pedido.";
+  if(!v("n_ass")) return err.textContent="Assine com seu nome completo.";
+  if(!$("#n_ok").checked) return err.textContent="Marque a declaração para assinar.";
+  const btn=$("#n_go"); btn.disabled=true; btn.textContent="Gerando número…";
+  try{
+    const anexos=[]; for(const f of novosAnexos){ btn.textContent="Enviando "+f.name+"…"; anexos.push(await salvarArquivo(f)); }
+    const numero = await proximoNumero(); const t = nowISO();
+    const p = { numero, titulo:v("n_titulo"), unidade:v("n_unidade"), contrato:v("n_contrato"), categoria:$("#n_cat").value, prioridade:$("#n_prio").value,
+      prazo:v("n_prazo"), valorEstimado: v("n_valor")?+v("n_valor"):null, descricao:v("n_desc"), anexos,
+      criadoEm:t, solicitanteId:S.me?.id||null, solicitanteNome:v("n_ass"), status:"aberto", etapa:1,
+      passos:[ {etapa:0, inicio:t, fim:t, acao:"assinado", assinanteId:S.me?.id||null, assinanteNome:v("n_ass"), funcao:v("n_func"), obs:"", dados:{}}, {etapa:1, inicio:t, fim:null} ],
+      historico:[] };
+    evento(p,"Pedido aberto e assinado","Número "+numero+" gerado. Encaminhado para Distribuição.", v("n_ass"));
+    { const {error} = await S.sb.from("sigec_pedidos").insert({numero, data:p, status:p.status, etapa:p.etapa}); if(error) throw new Error(error.message); await carregar(); }
+    toast("Pedido "+numero+" aberto.");
+    location.hash = "p-"+numero;
+  }catch(ex){ err.textContent = ex.message || "Não foi possível gravar. Verifique sua permissão de edição."; btn.disabled=false; btn.textContent="Assinar e abrir pedido"; }
+}
+
+/* ---------- Detalhe ---------- */
+let detalheAtual = null, anexosAcao = [];
+function renderDetail(num){
+  const p = S.pedidos.find(x=>x.numero===num);
+  const v = $("#vDetail");
+  if(!p){ v.innerHTML = `<button class="back" data-back>← Voltar aos pedidos</button><div class="empty">${S.loaded?"Pedido "+esc(num)+" não encontrado.":"Carregando…"}</div>`; detalheAtual=null; return; }
+  // preserva o que está sendo digitado se o mesmo pedido for redesenhado sem mudar de etapa
+  const keep = (detalheAtual && detalheAtual.numero===p.numero && detalheAtual.etapa===p.etapa && detalheAtual.passosLen===(p.passos||[]).length) ? coletarCampos() : null;
+  if(!keep) anexosAcao = [];
+  detalheAtual = {numero:p.numero, etapa:p.etapa, passosLen:(p.passos||[]).length};
+  const cur = p.status==="aberto";
+
+  const steps = ETAPAS.map((e,i)=>{
+    let cls=""; if(p.status==="encerrado"||i<p.etapa) cls="done"; else if(i===p.etapa) cls = cur?"cur":"stop";
+    const t = tempoEtapa(p,i); const late = cur && i===p.etapa && atrasado(p);
+    return `<div class="step ${cls}"><div class="dot">${cls==="done"?"✓":cls==="stop"?"✕":i+1}</div><div class="sn">${esc(e.nome)}</div><div class="sd ${late?"late":""}">${t==null?"—":fmtDur(t)}${cls==="cur"?" ⏱":""}</div></div>`;
+  }).join("");
+
+  const trail = (p.passos||[]).map((s,idx,arr)=>{
+    const e=ETAPAS[s.etapa]; const open=!s.fim; const bad = s.acao==="reprovado"||s.acao==="cancelado";
+    const dur = (s.fim?Date.parse(s.fim):(cur?Date.now():Date.parse(p.fechadoEm)))-Date.parse(s.inicio);
+    const dados = s.dados && Object.keys(s.dados).length ? "<dl>"+Object.entries(s.dados).filter(([k,v])=>v!==""&&v!=null&&k!=="cotacoes"&&k!=="anexos"&&k!=="escolhida").map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")+"</dl>" : "";
+    const cot = s.dados?.cotacoes ? tabelaCotacoes(s.dados.cotacoes, s.dados.escolhida) : "";
+    const anx = s.dados?.anexos?.length ? fileList(s.dados.anexos, "p"+idx) : "";
+    const acaoTxt = {assinado:"ASSINADO",devolvido:"DEVOLVIDO",reprovado:"REPROVADO",cancelado:"CANCELADO"}[s.acao]||"ASSINADO";
+    return `<div class="tr ${open?"open":""} ${bad?"bad":""}"><div class="rail"><i></i>${idx<arr.length-1?"<u></u>":""}</div>
+      <div class="tcard"><div class="th"><b>${s.etapa+1}. ${esc(e.nome)}</b><span class="dur">${open?"em andamento há ":""}${fmtDur(dur)}</span></div>
+      <div class="hint">Entrou em ${fmtDT(s.inicio)}</div>
+      ${open? `<div class="body">Aguardando assinatura de <b>${esc(e.resp)}</b>.</div>` : `
+        <div class="body">${s.obs?`<div>${esc(s.obs)}</div>`:""}${dados}${cot}${anx}</div>
+        <div class="stampbox ${bad?"bad":""}"><span class="sk">${acaoTxt}</span><span class="sname">${esc(s.assinanteNome)}</span><span class="hint" style="color:inherit">${esc(s.funcao||e.resp)}</span><span class="sdate">${fmtDT(s.fim)}</span></div>`}
+      </div></div>`;
+  }).join("");
+
+  v.innerHTML = `
+    <button class="back" data-back>← Voltar aos pedidos</button>
+    <div class="dhead"><div style="min-width:0"><div class="num">${esc(p.numero)}</div><h1>${esc(p.titulo)}</h1>
+      <span class="pill ${p.status==="aberto"?(atrasado(p)?"bad":"open"):p.status==="encerrado"?"done":"bad"}">${p.status==="aberto"?"Etapa "+(p.etapa+1)+" de 8 · "+esc(ETAPAS[p.etapa].nome):STATUS_TXT[p.status]}</span></div>
+      <div class="actions"><button class="btn small" data-csv>Exportar trilha de auditoria (CSV)</button>${cur?`<button class="btn small danger" data-cancel>Cancelar pedido</button>`:""}</div></div>
+    <div class="meta">
+      <div>Unidade<b>${esc(p.unidade)}</b></div><div>Solicitante<b>${esc(p.solicitanteNome)}</b></div>
+      <div>Prioridade<b class="prio-${esc(p.prioridade)}">${esc(cap(p.prioridade))}</b></div><div>Prazo necessário<b>${fmtD(p.prazo)}</b></div>
+      <div>Aberto em<b class="mono">${fmtDT(p.criadoEm)}</b></div><div>Tempo total<b class="mono">${fmtDur(tempoTotal(p))}</b></div>
+      ${p.comprador?`<div>Comprador<b>${esc(p.comprador)}</b></div>`:""}${p.compra?.valor?`<div>Valor da compra<b>${brl(p.compra.valor)}</b></div>`:p.valorEstimado?`<div>Valor estimado<b>${brl(p.valorEstimado)}</b></div>`:""}
+      ${p.nf?.numero?`<div>Nota fiscal<b class="mono">${esc(p.nf.numero)}</b></div>`:""}
+    </div>
+    <div class="stepper-scroll"><div class="stepper">${steps}</div></div>
+    <div class="cols">
+      <div><div class="sec-title"><h2>Trilha de assinaturas</h2><small>Cada etapa com data, hora e tempo gasto.</small></div><div class="trail">${trail}</div></div>
+      <div class="stack">
+        ${cur? `<div class="card panel" id="acao">${painelAcao(p)}</div>` : `<div class="card"><h3 style="font-size:17px">${STATUS_TXT[p.status]}</h3><p class="hint" style="font-size:14px">${p.status==="encerrado"?"Pedido encerrado com nota fiscal em "+fmtDT(p.fechadoEm)+".":"Encerrado em "+fmtDT(p.fechadoEm)+". Motivo registrado na trilha."}</p></div>`}
+        <div class="card"><h3 style="font-size:16px;margin-bottom:8px">Pedido original</h3>
+          <div class="hint" style="margin-bottom:6px">${esc(p.categoria||"")}${p.contrato?" · Contrato "+esc(p.contrato):""}</div>
+          ${p.descricao?`<div class="desc">${esc(p.descricao)}</div>`:""}
+          <div style="margin-top:10px">${fileList(p.anexos,"orig")}</div></div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:18px"><div class="sec-title"><h2>Histórico de auditoria</h2><small>Registro permanente de cada ação.</small></div>
+      <div class="tscroll"><table class="audit"><thead><tr><th>Data e hora</th><th>Ação</th><th>Por</th><th>Detalhe</th></tr></thead>
+      <tbody>${(p.historico||[]).slice().reverse().map(h=>`<tr><td class="mono">${fmtDT(h.em)}</td><td>${esc(h.acao)}</td><td>${esc(h.porNome)}</td><td>${esc(h.detalhe)}</td></tr>`).join("")}</tbody></table></div></div>`;
+  if(cur) ligarAcao(p, keep);
+}
+
+function tabelaCotacoes(cs, esc_i){
+  const vals = cs.map(c=>+c.valor||Infinity); const min = Math.min(...vals);
+  return `<div class="tscroll" style="margin-top:6px"><table class="qt"><thead><tr><th>Fornecedor</th><th>Valor</th><th>Prazo</th><th>Condição</th></tr></thead><tbody>
+  ${cs.map((c,i)=>`<tr><td>${i===esc_i?"<b>★ ":""}${esc(c.fornecedor)}${i===esc_i?"</b>":""}</td><td class="${+c.valor===min?"best":""} mono">${brl(c.valor)}</td><td>${esc(c.prazo||"—")}</td><td>${esc(c.cond||"—")}</td></tr>`).join("")}</tbody></table></div>`;
+}
+
+/* formulário de cada etapa */
+function painelAcao(p){
+  const e = ETAPAS[p.etapa]; let f = "";
+  const cotPasso = ultimaAssinatura(p,2);
+  switch(p.etapa){
+    case 1: f = `<label class="f"><span class="req">Comprador responsável</span><input class="i" id="a_comprador" maxlength="80" placeholder="Ex.: Comprador 1"></label>
+                 <label class="f"><span>Observação</span><textarea class="i" id="a_obs" style="min-height:60px"></textarea></label>`; break;
+    case 2: f = `<div class="hint">Registre até 3 propostas. Com menos de 3, justifique.</div>
+      <div class="tscroll"><table class="qt"><thead><tr><th></th><th>Fornecedor</th><th>Valor total (R$)</th><th>Prazo</th><th>Condição</th></tr></thead><tbody>
+      ${[0,1,2].map(i=>`<tr><td><input type="radio" name="a_best" value="${i}" aria-label="Escolher proposta ${i+1}"></td><td><input class="i" id="a_f${i}" placeholder="Fornecedor ${"ABC"[i]}"></td><td><input class="i" type="number" min="0" step="0.01" id="a_v${i}"></td><td><input class="i" id="a_p${i}" placeholder="5 dias"></td><td><input class="i" id="a_c${i}" placeholder="30 dias"></td></tr>`).join("")}
+      </tbody></table></div>
+      <label class="f"><span>Justificativa da escolha</span><textarea class="i" id="a_obs" style="min-height:60px" placeholder="Obrigatória quando a escolhida não for a menor ou houver menos de 3 propostas."></textarea></label>
+      ${anexoBox("Propostas comerciais (opcional)")}`; break;
+    case 3: f = `${cotPasso?.dados?.cotacoes?`<div class="hint">Comparativo apresentado por ${esc(cotPasso.assinanteNome)}:</div>${tabelaCotacoes(cotPasso.dados.cotacoes,cotPasso.dados.escolhida)}${cotPasso.obs?`<div class="hint" style="margin-top:6px">Justificativa: ${esc(cotPasso.obs)}</div>`:""}`:""}
+      <label class="f"><span class="req">Decisão</span><select class="i" id="a_dec"><option value="aprovar">Aprovar compra</option><option value="devolver">Devolver para nova cotação</option><option value="reprovar">Reprovar pedido</option></select></label>
+      <label class="f"><span>Justificativa</span><textarea class="i" id="a_obs" style="min-height:60px" placeholder="Obrigatória para devolver ou reprovar."></textarea></label>`; break;
+    case 4: f = `<div class="grid2"><label class="f"><span class="req">Disponibilidade financeira</span><select class="i" id="a_disp"><option value="Disponível">Disponível</option><option value="Programado para pagamento">Programado para pagamento</option><option value="devolver">Sem caixa, devolver para aprovação</option></select></label>
+      <label class="f"><span>Vencimento previsto</span><input class="i" type="date" id="a_venc"></label></div>
+      <label class="f"><span>Condição de pagamento</span><input class="i" id="a_cond" placeholder="Ex.: 30 dias, 2 parcelas"></label>
+      <label class="f"><span>Observação</span><textarea class="i" id="a_obs" style="min-height:60px"></textarea></label>`; break;
+    case 5: { const c = cotPasso?.dados?.cotacoes?.[cotPasso.dados.escolhida] || {};
+      f = `<div class="grid2"><label class="f"><span class="req">Fornecedor escolhido</span><input class="i" id="a_forn" value="${esc(c.fornecedor||"")}"></label>
+      <label class="f"><span>CNPJ</span><input class="i" id="a_cnpj" placeholder="00.000.000/0000-00"></label>
+      <label class="f"><span class="req">Valor final (R$)</span><input class="i" type="number" min="0" step="0.01" id="a_val" value="${esc(c.valor||"")}"></label>
+      <label class="f"><span class="req">Nº da ordem de compra</span><input class="i" id="a_oc"></label>
+      <label class="f"><span>Previsão de entrega</span><input class="i" type="date" id="a_prev"></label></div>
+      <label class="f"><span>Observação</span><textarea class="i" id="a_obs" style="min-height:60px"></textarea></label>`; } break;
+    case 6: f = `<label class="f"><span class="req">Recebimento</span><select class="i" id="a_rec"><option value="Recebido completo">Recebido completo</option><option value="Recebido com divergência">Recebido com divergência</option></select></label>
+      <label class="f"><span>Observação / divergência</span><textarea class="i" id="a_obs" style="min-height:60px"></textarea></label>
+      ${anexoBox("Comprovante de entrega (opcional)")}`; break;
+    case 7: f = `<div class="banner info" style="margin:0">A nota fiscal é obrigatória para encerrar o pedido.</div>
+      <div class="grid3"><label class="f"><span class="req">Nº da nota fiscal</span><input class="i" id="a_nf"></label>
+      <label class="f"><span>Valor da NF (R$)</span><input class="i" type="number" min="0" step="0.01" id="a_nfv" value="${esc(p.compra?.valor||"")}"></label>
+      <label class="f"><span>Data de emissão</span><input class="i" type="date" id="a_nfd"></label></div>
+      ${anexoBox("Arquivo da nota fiscal", true)}
+      <label class="f"><span>Observação</span><textarea class="i" id="a_obs" style="min-height:60px"></textarea></label>`; break;
+  }
+  const btn = {1:"Assinar e enviar para cotação",2:"Assinar e enviar para aprovação",3:"Assinar decisão",4:"Assinar e liberar",5:"Assinar fechamento",6:"Assinar recebimento",7:"Assinar e encerrar pedido"}[p.etapa];
+  return `<h3>Etapa ${p.etapa+1}: ${esc(e.nome)}</h3><div class="who">Responsável: ${esc(e.resp)} · prazo da etapa ${e.sla}h</div>
+    <form class="stack" id="fAcao" novalidate>${f}
+      <div class="sign"><div class="grid2">
+        <label class="f"><span class="req">Assinatura (nome completo)</span><input class="i" id="a_ass" maxlength="80" value="${esc(meuNome())}"></label>
+        <label class="f"><span>Função</span><input class="i" id="a_func" maxlength="60" value="${esc(e.resp)}"></label></div>
+        <label class="chk"><input type="checkbox" id="a_ok"> <span>Confirmo que revisei esta etapa. Minha assinatura fica registrada com data e hora para auditoria.</span></label>
+        <div class="err" id="a_err"></div>
+        <div class="actions"><button class="btn primary" type="submit" id="a_go">${btn}</button></div></div>
+    </form>`;
+}
+function anexoBox(t, req){ return `<div style="display:flex;flex-direction:column;gap:6px"><span style="font-size:13px;font-weight:600;color:var(--muted)">${t}${req?' <span style="color:var(--bad)">*</span>':""}</span>
+  <label class="drop" id="a_drop">Arraste aqui ou <u>clique para escolher</u><input type="file" id="a_file" multiple hidden accept=".pdf,.xml,image/*"></label><div class="files" id="a_files"></div></div>`; }
+function desenharAnexosAcao(){ const el=$("#a_files"); if(el) el.innerHTML = anexosAcao.map((f,i)=>`<div class="file"><span>📎</span><span class="fn">${esc(f.name)}</span><button type="button" class="btn small ghost" data-arm="${i}">Remover</button></div>`).join(""); }
+function coletarCampos(){ const o={}; document.querySelectorAll("#fAcao input,#fAcao select,#fAcao textarea").forEach(el=>{ if(!el.id&&el.type!=="radio") return; if(el.type==="file") return; o[el.id||("r"+el.value)] = (el.type==="checkbox"||el.type==="radio")?el.checked:el.value; }); return o; }
+function ligarAcao(p, keep){
+  if(keep) document.querySelectorAll("#fAcao input,#fAcao select,#fAcao textarea").forEach(el=>{ const k=el.id||("r"+el.value); if(!(k in keep)||el.type==="file") return; if(el.type==="checkbox"||el.type==="radio") el.checked=keep[k]; else el.value=keep[k]; });
+  const drop=$("#a_drop"), inp=$("#a_file");
+  if(drop){ drop.addEventListener("dragover",e=>{e.preventDefault();drop.classList.add("over")}); drop.addEventListener("dragleave",()=>drop.classList.remove("over"));
+    drop.addEventListener("drop",e=>{e.preventDefault();drop.classList.remove("over");anexosAcao.push(...e.dataTransfer.files);desenharAnexosAcao();});
+    inp.addEventListener("change",()=>{anexosAcao.push(...inp.files);inp.value="";desenharAnexosAcao();}); desenharAnexosAcao(); }
+  $("#fAcao").addEventListener("submit", ev=>{ ev.preventDefault(); assinarEtapa(p.numero); });
+}
+
+async function assinarEtapa(num){
+  const err=$("#a_err"); err.textContent="";
+  const val = id => { const el=$("#"+id); return el? el.value.trim() : ""; };
+  const p0 = S.pedidos.find(x=>x.numero===num); if(!p0) return;
+  const et = p0.etapa, nome = val("a_ass"), funcao = val("a_func"), obs = val("a_obs");
+  if(!nome) return err.textContent="Assine com seu nome completo.";
+  if(!$("#a_ok").checked) return err.textContent="Marque a confirmação para assinar.";
+  let dados = {}, proxima = et+1, acao = "assinado", desc = "";
+  // validações por etapa
+  if(et===1){ if(!val("a_comprador")) return err.textContent="Informe o comprador responsável."; dados["Comprador"]=val("a_comprador"); desc="Distribuído para "+val("a_comprador"); }
+  if(et===2){
+    const cs=[]; const map=[];
+    for(let i=0;i<3;i++){ const f=val("a_f"+i), v=val("a_v"+i); if(f||v){ if(!f||!v) return err.textContent="Preencha fornecedor e valor de cada proposta usada."; map[i]=cs.length; cs.push({fornecedor:f, valor:+v, prazo:val("a_p"+i), cond:val("a_c"+i)}); } }
+    if(!cs.length) return err.textContent="Registre pelo menos uma proposta.";
+    const r = document.querySelector('input[name="a_best"]:checked'); let esc_i = r? map[+r.value] : undefined;
+    if(esc_i===undefined) return err.textContent="Marque a proposta escolhida (círculo à esquerda).";
+    const min = Math.min(...cs.map(c=>c.valor));
+    if((cs.length<3 || cs[esc_i].valor>min) && !obs) return err.textContent="Justifique: menos de 3 propostas ou escolha que não é a de menor valor.";
+    dados = {cotacoes:cs, escolhida:esc_i}; desc = cs.length+" proposta(s). Escolhida: "+cs[esc_i].fornecedor+" "+brl(cs[esc_i].valor);
+  }
+  if(et===3){
+    const dec=val("a_dec"); const cot=ultimaAssinatura(p0,2);
+    if(cot && cot.assinanteId && S.me?.id && cot.assinanteId===S.me.id) return err.textContent="Segregação de funções: quem fez a cotação não pode aprovar a própria compra.";
+    if(dec!=="aprovar" && !obs) return err.textContent="Escreva a justificativa para devolver ou reprovar.";
+    if(dec==="devolver"){ proxima=2; acao="devolvido"; desc="Devolvido para nova cotação"; }
+    else if(dec==="reprovar"){ proxima=null; acao="reprovado"; desc="Pedido reprovado"; }
+    else desc="Compra aprovada";
+    dados["Decisão"] = {aprovar:"Aprovada",devolver:"Devolvida para nova cotação",reprovar:"Reprovada"}[dec];
+  }
+  if(et===4){
+    const d=val("a_disp"); if(d==="devolver"){ if(!obs) return err.textContent="Explique por que está devolvendo."; proxima=3; acao="devolvido"; desc="Devolvido para aprovação (sem disponibilidade)"; dados["Disponibilidade"]="Sem caixa"; }
+    else { dados["Disponibilidade"]=d; desc="Liberado pelo financeiro: "+d; }
+    dados["Vencimento previsto"]=val("a_venc")?fmtD(val("a_venc")):""; dados["Condição de pagamento"]=val("a_cond");
+  }
+  if(et===5){
+    if(!val("a_forn")||!val("a_val")||!val("a_oc")) return err.textContent="Informe fornecedor, valor final e nº da ordem de compra.";
+    dados={"Fornecedor":val("a_forn"),"CNPJ":val("a_cnpj"),"Valor final":brl(val("a_val")),"Ordem de compra":val("a_oc"),"Previsão de entrega":val("a_prev")?fmtD(val("a_prev")):""};
+    desc="Compra fechada: OC "+val("a_oc")+" · "+val("a_forn")+" · "+brl(val("a_val"));
+  }
+  if(et===6){ dados["Recebimento"]=val("a_rec"); desc=val("a_rec"); }
+  if(et===7){
+    if(!val("a_nf")) return err.textContent="Informe o número da nota fiscal.";
+    if(!anexosAcao.length) return err.textContent="Anexe o arquivo da nota fiscal para encerrar o pedido.";
+    dados={"Nota fiscal":val("a_nf"),"Valor da NF":val("a_nfv")?brl(val("a_nfv")):"","Emissão":val("a_nfd")?fmtD(val("a_nfd")):""};
+    proxima=null; desc="Nota fiscal "+val("a_nf")+" anexada. Pedido encerrado.";
+  }
+  const btn=$("#a_go"); btn.disabled=true; const bt=btn.textContent; btn.textContent="Gravando assinatura…";
+  try{
+    const anexos=[]; for(const f of anexosAcao){ btn.textContent="Enviando "+f.name+"…"; anexos.push(await salvarArquivo(f)); }
+    if(anexos.length) dados.anexos = anexos;
+    await comTrava("pedidos/"+num, p => {
+      if(!p) throw new Error("Pedido não encontrado.");
+      if(p.status!=="aberto" || p.etapa!==et) throw new Error("Este pedido já foi movimentado por outra pessoa. A tela foi atualizada.");
+      const t = nowISO(); const s = p.passos.find(x=>!x.fim);
+      Object.assign(s, {fim:t, acao, assinanteId:S.me?.id||null, assinanteNome:nome, funcao, obs, dados});
+      if(et===1) p.comprador = dados["Comprador"];
+      if(et===5) p.compra = {fornecedor:val("a_forn"), cnpj:val("a_cnpj"), valor:+val("a_val"), oc:val("a_oc"), previsao:val("a_prev")};
+      if(et===7) p.nf = {numero:val("a_nf"), valor:val("a_nfv")?+val("a_nfv"):null, emissao:val("a_nfd"), anexos};
+      if(proxima==null){ p.status = acao==="reprovado"?"reprovado":"encerrado"; p.fechadoEm=t; }
+      else { p.etapa = proxima; p.passos.push({etapa:proxima, inicio:t, fim:null}); }
+      evento(p, "Etapa "+(et+1)+" · "+ETAPAS[et].nome+" ("+acao+")", desc + (proxima!=null?" → "+ETAPAS[proxima].nome:""), nome);
+      return p;
+    });
+    anexosAcao=[]; detalheAtual=null; renderDetail(num);
+    toast(proxima==null ? (acao==="reprovado"?"Pedido reprovado.":"Pedido encerrado com nota fiscal.") : "Assinado. Enviado para "+ETAPAS[proxima].nome+".");
+  }catch(ex){ err.textContent = ex.message || "Não foi possível gravar."; btn.disabled=false; btn.textContent=bt; }
+}
+
+/* cancelar com justificativa */
+function abrirCancelamento(num){
+  const box=$("#acao"); if(!box) return;
+  box.innerHTML = `<h3>Cancelar pedido</h3><div class="who">O pedido continua registrado com a justificativa, data e responsável.</div>
+    <form class="stack" id="fCancel" novalidate><label class="f"><span class="req">Justificativa</span><textarea class="i" id="c_obs"></textarea></label>
+    <div class="grid2"><label class="f"><span class="req">Assinatura (nome completo)</span><input class="i" id="c_ass" value="${esc(meuNome())}"></label><label class="f"><span>Função</span><input class="i" id="c_func"></label></div>
+    <div class="err" id="c_err"></div><div class="actions"><button class="btn danger" type="submit">Assinar cancelamento</button><button class="btn ghost" type="button" data-nocancel>Voltar</button></div></form>`;
+  $("#fCancel").addEventListener("submit", async ev=>{ ev.preventDefault();
+    const obs=$("#c_obs").value.trim(), nome=$("#c_ass").value.trim(), func=$("#c_func").value.trim();
+    if(!obs||!nome) return $("#c_err").textContent="Justificativa e assinatura são obrigatórias.";
+    try{ await comTrava("pedidos/"+num, p=>{ if(!p||p.status!=="aberto") throw new Error("Pedido já encerrado."); const t=nowISO(); const s=p.passos.find(x=>!x.fim);
+        Object.assign(s,{fim:t,acao:"cancelado",assinanteId:S.me?.id||null,assinanteNome:nome,funcao:func,obs,dados:{}}); p.status="cancelado"; p.fechadoEm=t;
+        evento(p,"Pedido cancelado",obs,nome); return p; }); detalheAtual=null; renderDetail(num); toast("Pedido cancelado."); }
+    catch(ex){ $("#c_err").textContent=ex.message; } });
+}
+
+/* exportar trilha */
+async function exportarCSV(num){
+  const p=S.pedidos.find(x=>x.numero===num); if(!p) return;
+  const q = s => '"'+String(s??"").replace(/"/g,'""')+'"';
+  const linhas=[["Pedido","Etapa","Entrada","Assinatura","Tempo na etapa","Ação","Assinado por","Função","Observação"].map(q).join(";")];
+  for(const s of p.passos){ const d=(s.fim?Date.parse(s.fim):Date.now())-Date.parse(s.inicio);
+    linhas.push([p.numero,(s.etapa+1)+". "+ETAPAS[s.etapa].nome,fmtDT(s.inicio),s.fim?fmtDT(s.fim):"pendente",fmtDur(d),s.acao||"aguardando",s.assinanteNome||"",s.funcao||"",s.obs||""].map(q).join(";")); }
+  const data="﻿"+linhas.join("\r\n");
+  const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([data],{type:"text/csv;charset=utf-8"})); a.download=p.numero+"-trilha.csv"; document.body.appendChild(a); a.click(); a.remove();
+}
+
+$("#vDetail").addEventListener("click", e=>{
+  if(e.target.closest("[data-back]")){ location.hash=""; return; }
+  const o=e.target.closest("[data-open]"); if(o){ const [grp,i]=o.dataset.open.split(":"); const p=S.pedidos.find(x=>x.numero===detalheAtual?.numero); if(!p) return;
+    let arr = grp==="orig"? p.anexos : p.passos[+grp.slice(1)]?.dados?.anexos; if(arr&&arr[+i]) abrirArquivo(arr[+i], o); return; }
+  const r=e.target.closest("[data-arm]"); if(r){ anexosAcao.splice(+r.dataset.arm,1); desenharAnexosAcao(); return; }
+  if(e.target.closest("[data-cancel]")){ abrirCancelamento(detalheAtual.numero); return; }
+  if(e.target.closest("[data-nocancel]")){ detalheAtual=null; route(); return; }
+  if(e.target.closest("[data-csv]")){ exportarCSV(detalheAtual.numero); return; }
+});
+
+/* ---------- Inicialização ---------- */
+function rerender(){
+  if(!$("#vList").hidden) renderList();
+  else if(!$("#vDetail").hidden){ const a=document.activeElement; const typing = a && a.matches && a.matches("input,textarea,select") && a.closest("#fAcao,#fCancel"); if(!typing && !$("#fCancel")) renderDetail(decodeURIComponent(location.hash.slice(3))); }
+}
+setInterval(()=>{ // atualiza os relógios das etapas a cada minuto sem mexer em formulários
+  if(!$("#vList").hidden) renderList();
+}, 60000);
+
+/* ---------- Usuários (admin) ---------- */
+async function carregarUsuarios(){
+  const el=$("#usuarios"); if(!el) return;
+  const {data,error}=await S.sb.from("sigec_usuarios").select("user_id,nome,email,aprovado,admin,criado_em").order("criado_em");
+  if(error){ el.textContent="Não foi possível listar usuários."; return; }
+  el.innerHTML = '<div class="tscroll"><table class="audit"><thead><tr><th>Nome</th><th>E-mail</th><th>Situação</th><th></th></tr></thead><tbody>'+
+    data.map(u=>`<tr><td>${esc(u.nome)}</td><td>${esc(u.email)}</td><td>${u.aprovado?(u.admin?"Administrador":"Liberado"):"Aguardando"}</td><td>${u.user_id===S.me.id?"":`<button class="btn small" data-uapr="${esc(u.user_id)}" data-v="${u.aprovado?0:1}">${u.aprovado?"Bloquear":"Liberar"}</button>`}</td></tr>`).join("")+'</tbody></table></div>';
+}
+document.addEventListener("click", async e=>{ const b=e.target.closest("[data-uapr]"); if(!b) return; b.disabled=true;
+  const {error}=await S.sb.from("sigec_usuarios").update({aprovado:b.dataset.v==="1"}).eq("user_id",b.dataset.uapr);
+  if(error) toast("Não foi possível alterar: "+error.message); else { toast("Acesso atualizado."); carregarUsuarios(); } });
+
+/* ---------- Login e dados ---------- */
+async function carregar(){
+  const {data, error} = await S.sb.from("sigec_pedidos").select("data").order("criado_em",{ascending:false}).limit(2000);
+  if(error){ $("#banner").innerHTML='<div class="banner warn">Não foi possível ler os pedidos: '+esc(error.message)+'</div>'; return; }
+  S.pedidos = data.map(r=>r.data); S.loaded = true; rerender();
+}
+function telaLogin(msg){
+  $("#vList").hidden=$("#vNew").hidden=$("#vDetail").hidden=true; $("#btnNovo").hidden=true; $("#userbox").hidden=true; $("#q").disabled=true;
+  $("#vLogin").hidden=false;
+  $("#vLogin").innerHTML = `<div class="card stack" style="max-width:420px;margin:40px auto">
+    <h2 style="font-size:22px">Entrar no SIGEC</h2><p class="hint" style="margin:0;font-size:14px">Use seu e-mail e senha. Cada assinatura fica ligada à sua conta.</p>
+    <form class="stack" id="fLogin" novalidate>
+      <label class="f" id="lNome" hidden><span class="req">Nome completo</span><input class="i" id="l_nome" autocomplete="name"></label>
+      <label class="f"><span class="req">E-mail</span><input class="i" id="l_email" type="email" autocomplete="email"></label>
+      <label class="f"><span class="req">Senha</span><input class="i" id="l_senha" type="password" autocomplete="current-password" minlength="6"></label>
+      <div class="err" id="l_err">${esc(msg||"")}</div>
+      <div class="actions"><button class="btn primary" type="submit" id="l_go">Entrar</button><button class="btn ghost" type="button" id="l_toggle">Criar conta</button></div>
+    </form></div>`;
+  let modo="entrar";
+  $("#l_toggle").onclick=()=>{ modo = modo==="entrar"?"criar":"entrar"; $("#lNome").hidden = modo==="entrar"; $("#l_go").textContent = modo==="entrar"?"Entrar":"Criar conta"; $("#l_toggle").textContent = modo==="entrar"?"Criar conta":"Já tenho conta"; };
+  $("#fLogin").onsubmit=async ev=>{ ev.preventDefault(); const err=$("#l_err"); err.textContent="";
+    const email=$("#l_email").value.trim(), senha=$("#l_senha").value, nome=$("#l_nome").value.trim();
+    if(!email||senha.length<6) return err.textContent="Informe e-mail e senha (mínimo 6 caracteres).";
+    if(modo==="criar"){
+      if(!nome) return err.textContent="Informe seu nome completo.";
+      const {data,error}=await S.sb.auth.signUp({email,password:senha,options:{data:{nome, app:"sigec"}, emailRedirectTo: location.origin}});
+      if(error) return err.textContent=error.message;
+      if(!data.session) return err.textContent="Conta criada. Confirme o e-mail que enviamos e depois entre.";
+    } else {
+      const {error}=await S.sb.auth.signInWithPassword({email,password:senha});
+      if(error) return err.textContent="E-mail ou senha incorretos.";
+    }
+  };
+}
+async function entrar(session){
+  const u = session.user;
+  S.me = {id:u.id, name:(u.user_metadata&&u.user_metadata.nome)||u.email};
+  const {data:acc, error:eAcc} = await S.sb.rpc("sigec_solicitar_acesso", {p_nome: S.me.name});
+  if(eAcc){ telaLogin("Erro ao verificar acesso: "+eAcc.message); return; }
+  S.admin = !!acc.admin;
+  if(!acc.aprovado){
+    $("#vList").hidden=$("#vNew").hidden=$("#vDetail").hidden=true; $("#btnNovo").hidden=true; $("#q").disabled=true;
+    $("#userbox").hidden=false; $("#userName").textContent=S.me.name;
+    $("#vLogin").hidden=false; $("#vLogin").innerHTML='<div class="card stack" style="max-width:460px;margin:40px auto"><h2 style="font-size:22px">Aguardando liberação</h2><p style="margin:0">Sua conta foi registrada. Um administrador do SIGEC precisa liberar seu acesso. Depois disso, recarregue esta página.</p></div>';
+    return;
+  }
+  $("#vLogin").hidden=true; $("#btnNovo").hidden=false; $("#q").disabled=false;
+  $("#userbox").hidden=false; $("#userName").textContent=S.me.name;
+  route(); await carregar();
+  if(!S.chan){ S.chan = S.sb.channel("pedidos-rt").on("postgres_changes",{event:"*",schema:"public",table:"sigec_pedidos"},()=>carregar()).subscribe(); }
+}
+$("#btnSair").addEventListener("click", ()=>S.sb.auth.signOut());
+
+(async ()=>{
+  const cfg = window.SIGEC_CONFIG||{};
+  if(!window.supabase || !cfg.supabaseUrl || !cfg.supabaseAnonKey){ $("#banner").innerHTML='<div class="banner warn">Configuração do banco ausente. Preencha config.js com a URL e a chave pública do Supabase.</div>'; return; }
+  S.sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+  let ativo=false;
+  S.sb.auth.onAuthStateChange((ev, session)=>{
+    if(session && !ativo){ ativo=true; entrar(session); }
+    else if(!session){ ativo=false; S.pedidos=[]; S.loaded=false; if(S.chan){ S.sb.removeChannel(S.chan); S.chan=null; } telaLogin(); }
+  });
+})();
+</script>
+
+</body>
+</html>
