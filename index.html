@@ -794,7 +794,7 @@ $("#btnSair").addEventListener("click", ()=>S.sb.auth.signOut());
   S.sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
   let ativo=false;
   S.sb.auth.onAuthStateChange((ev, session)=>{
-    if(ev==="PASSWORD_RECOVERY"){ telaNovaSenha(); return; }
+    if(ev==="PASSWORD_RECOVERY"){ ativo=true; telaNovaSenha(); return; }
     if(session && !ativo){ ativo=true; entrar(session); }
     else if(!session){ ativo=false; S.pedidos=[]; S.loaded=false; if(S.chan){ S.sb.removeChannel(S.chan); S.chan=null; } telaLogin(); }
   });
