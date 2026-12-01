@@ -13,18 +13,21 @@ Sistema web para autorizar compras da Jesban num fluxo de 8 etapas, com assinatu
 7. **Recebimento** (unidade): completo ou com divergência.
 8. **Nota fiscal e encerramento**: número e arquivo da NF obrigatórios.
 
-Cada assinatura grava nome, função, conta e data/hora. O banco também guarda uma trilha de auditoria própria (tabela `auditoria`), com data e hora do servidor, a cada alteração.
+Cada assinatura grava nome, função, conta e data/hora. O banco também guarda uma trilha de auditoria própria (tabela `sigec.auditoria`), com data e hora do servidor, a cada alteração.
 
 ## Estrutura
 
 - `index.html`: o app (HTML/CSS/JS, sem build).
 - `config.js`: URL e chave pública do Supabase.
-- `supabase/schema.sql`: tabelas, regras de acesso (RLS), contador de pedidos, auditoria e bucket de anexos.
+- `supabase/schema.sql`: schema `sigec` com tabelas, regras de acesso (RLS), contador de pedidos, auditoria e bucket de anexos.
 - `vercel.json`: configuração da Vercel (site estático).
 
 ## Como implantar
 
-1. O banco já está criado no Supabase (tabelas `sigec_*`). Para um projeto novo, execute `supabase/schema.sql` no SQL Editor.
+1. O banco fica no schema próprio `sigec`, isolado do app que divide o mesmo projeto Supabase (que usa o schema `public`). Para um projeto novo, execute `supabase/schema.sql` no SQL Editor.
+   - Em Project Settings > Data API > **Exposed schemas**, adicione `sigec` (sem isso a API responde "Invalid schema").
+   - O app conecta com `createClient(url, key, { db: { schema: 'sigec' } })`.
+   - O login (Auth) é do projeto inteiro. Por isso estar logado não basta: só contas aprovadas em `sigec.usuarios` veem dados do SIGEC.
 2. Preencha `config.js` com a Project URL e a chave `anon`/publishable.
 3. Importe este repositório na Vercel (framework: Other, sem build).
 4. Em Supabase > Authentication > URL Configuration, coloque a URL da Vercel como Site URL.

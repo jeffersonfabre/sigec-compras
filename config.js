@@ -1,4 +1,4 @@
-// Projeto Supabase do SIGEC (tabelas sigec_*). A chave publishable é pública por natureza;
+// Projeto Supabase do SIGEC (schema "sigec", isolado do public). A chave publishable é pública por natureza;
 // a proteção vem das regras de acesso (RLS) no banco.
 window.SIGEC_CONFIG = {
   supabaseUrl: "https://fyvtzxzhexreaiymluca.supabase.co",

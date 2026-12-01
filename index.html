@@ -301,18 +301,18 @@ function fileList(arr, attr){
 /* ---------- Gravação segura (controle de versão otimista) ---------- */
 async function comTrava(path, fn){
   const numero = path.split("/")[1];
-  const {data:row, error} = await S.sb.from("sigec_pedidos").select("data,version").eq("numero", numero).maybeSingle();
+  const {data:row, error} = await S.sb.from("pedidos").select("data,version").eq("numero", numero).maybeSingle();
   if(error) throw new Error(error.message);
   const novo = await fn(row ? structuredClone(row.data) : null);
   if(!novo) return null;
-  const {data:upd, error:e2} = await S.sb.from("sigec_pedidos").update({data:novo, status:novo.status, etapa:novo.etapa}).eq("numero", numero).eq("version", row.version).select("numero");
+  const {data:upd, error:e2} = await S.sb.from("pedidos").update({data:novo, status:novo.status, etapa:novo.etapa}).eq("numero", numero).eq("version", row.version).select("numero");
   if(e2) throw new Error(e2.message);
   if(!upd || !upd.length) throw new Error("Este pedido foi movimentado por outra pessoa agora. A tela foi atualizada; confira e assine de novo.");
   await carregar();
   return novo;
 }
 async function proximoNumero(){
-  const {data, error} = await S.sb.rpc("sigec_proximo_numero");
+  const {data, error} = await S.sb.rpc("proximo_numero");
   if(error) throw new Error("Não foi possível gerar o número do pedido: "+error.message);
   return data;
 }
@@ -462,7 +462,7 @@ async function criarPedido(e){
       passos:[ {etapa:0, inicio:t, fim:t, acao:"assinado", assinanteId:S.me?.id||null, assinanteNome:v("n_ass"), funcao:v("n_func"), obs:"", dados:{}}, {etapa:1, inicio:t, fim:null} ],
       historico:[] };
     evento(p,"Pedido aberto e assinado","Número "+numero+" gerado. Encaminhado para Distribuição.", v("n_ass"));
-    { const {error} = await S.sb.from("sigec_pedidos").insert({numero, data:p, status:p.status, etapa:p.etapa}); if(error) throw new Error(error.message); await carregar(); }
+    { const {error} = await S.sb.from("pedidos").insert({numero, data:p, status:p.status, etapa:p.etapa}); if(error) throw new Error(error.message); await carregar(); }
     toast("Pedido "+numero+" aberto.");
     location.hash = "p-"+numero;
   }catch(ex){ err.textContent = ex.message || "Não foi possível gravar. Verifique sua permissão de edição."; btn.disabled=false; btn.textContent="Assinar e abrir pedido"; }
@@ -715,18 +715,18 @@ setInterval(()=>{ // atualiza os relógios das etapas a cada minuto sem mexer em
 /* ---------- Usuários (admin) ---------- */
 async function carregarUsuarios(){
   const el=$("#usuarios"); if(!el) return;
-  const {data,error}=await S.sb.from("sigec_usuarios").select("user_id,nome,email,aprovado,admin,criado_em").order("criado_em");
+  const {data,error}=await S.sb.from("usuarios").select("user_id,nome,email,aprovado,admin,criado_em").order("criado_em");
   if(error){ el.textContent="Não foi possível listar usuários."; return; }
   el.innerHTML = '<div class="tscroll"><table class="audit"><thead><tr><th>Nome</th><th>E-mail</th><th>Situação</th><th></th></tr></thead><tbody>'+
     data.map(u=>`<tr><td>${esc(u.nome)}</td><td>${esc(u.email)}</td><td>${u.aprovado?(u.admin?"Administrador":"Liberado"):"Aguardando"}</td><td>${u.user_id===S.me.id?"":`<button class="btn small" data-uapr="${esc(u.user_id)}" data-v="${u.aprovado?0:1}">${u.aprovado?"Bloquear":"Liberar"}</button>`}</td></tr>`).join("")+'</tbody></table></div>';
 }
 document.addEventListener("click", async e=>{ const b=e.target.closest("[data-uapr]"); if(!b) return; b.disabled=true;
-  const {error}=await S.sb.from("sigec_usuarios").update({aprovado:b.dataset.v==="1"}).eq("user_id",b.dataset.uapr);
+  const {error}=await S.sb.from("usuarios").update({aprovado:b.dataset.v==="1"}).eq("user_id",b.dataset.uapr);
   if(error) toast("Não foi possível alterar: "+error.message); else { toast("Acesso atualizado."); carregarUsuarios(); } });
 
 /* ---------- Login e dados ---------- */
 async function carregar(){
-  const {data, error} = await S.sb.from("sigec_pedidos").select("data").order("criado_em",{ascending:false}).limit(2000);
+  const {data, error} = await S.sb.from("pedidos").select("data").order("criado_em",{ascending:false}).limit(2000);
   if(error){ $("#banner").innerHTML='<div class="banner warn">Não foi possível ler os pedidos: '+esc(error.message)+'</div>'; return; }
   S.pedidos = data.map(r=>r.data); S.loaded = true; rerender();
 }
@@ -772,7 +772,7 @@ function telaNovaSenha(){
 async function entrar(session){
   const u = session.user;
   S.me = {id:u.id, name:(u.user_metadata&&u.user_metadata.nome)||u.email};
-  const {data:acc, error:eAcc} = await S.sb.rpc("sigec_solicitar_acesso", {p_nome: S.me.name});
+  const {data:acc, error:eAcc} = await S.sb.rpc("solicitar_acesso", {p_nome: S.me.name});
   if(eAcc){ telaLogin("Erro ao verificar acesso: "+eAcc.message); return; }
   S.admin = !!acc.admin;
   if(!acc.aprovado){
@@ -784,14 +784,14 @@ async function entrar(session){
   $("#vLogin").hidden=true; $("#btnNovo").hidden=false; $("#q").disabled=false;
   $("#userbox").hidden=false; $("#userName").textContent=S.me.name;
   route(); await carregar();
-  if(!S.chan){ S.chan = S.sb.channel("pedidos-rt").on("postgres_changes",{event:"*",schema:"public",table:"sigec_pedidos"},()=>carregar()).subscribe(); }
+  if(!S.chan){ S.chan = S.sb.channel("pedidos-rt").on("postgres_changes",{event:"*",schema:"sigec",table:"pedidos"},()=>carregar()).subscribe(); }
 }
 $("#btnSair").addEventListener("click", ()=>S.sb.auth.signOut());
 
 (async ()=>{
   const cfg = window.SIGEC_CONFIG||{};
   if(!window.supabase || !cfg.supabaseUrl || !cfg.supabaseAnonKey){ $("#banner").innerHTML='<div class="banner warn">Configuração do banco ausente. Preencha config.js com a URL e a chave pública do Supabase.</div>'; return; }
-  S.sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey);
+  S.sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseAnonKey, { db: { schema: "sigec" } });
   let ativo=false;
   S.sb.auth.onAuthStateChange((ev, session)=>{
     if(ev==="PASSWORD_RECOVERY"){ ativo=true; telaNovaSenha(); return; }
